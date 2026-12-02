@@ -3,20 +3,23 @@
 
 ## Private lead dashboard
 
-The hosted dashboard entry point is `dashboard/index.html`, which opens the Google Apps Script dashboard for the `Client Submissions` tab. The Apps Script response allows framing for hosts that display the page in an embedded preview. Anyone who should see leads must have at least Viewer access to the Google Sheet and must authorize the Apps Script web app with that same Google account. The server compares the signed-in and effective Google accounts and refuses to return any leads if the deployment is running with the owner's identity. Because framing is allowed at the HTTP level, keep sharing the dashboard only with intended users; Google account and spreadsheet access are still checked before lead data is returned.
+The hosted dashboard entry point is `dashboard/index.html`, which opens the Google Apps Script dashboard for the `Client Submissions` tab in a new tab. Open it as a top-level page; Apps Script blocks being displayed inside a frame. Anyone who should see leads must have at least Viewer access to the Google Sheet and must authorize the Apps Script web app with that same Google account. The server compares the signed-in and effective Google accounts and refuses to return any leads if the deployment is running with the owner's identity.
 
 After GitHub Pages publishes this folder, open `https://kamran-cs321.github.io/wonderbrows-by-Nay/dashboard/` (the no-trailing-slash URL redirects to the folder URL), then select **Open dashboard**. Google sign-in and sheet access are enforced in the Apps Script dashboard.
 
 ### Publish the dashboard
 
-1. Open the Apps Script project connected to the website submission handler.
-2. Add the contents of `Code.gs` and create an HTML file named **Dashboard**, then paste in `Dashboard.html`.
-3. Select **Deploy → New deployment → Web app**.
-4. Set **Execute as** to **User accessing the web app**. This is required so the dashboard cannot use the owner's sheet access on behalf of other people.
-5. Set who can access the web app to the appropriate signed-in Google account audience for your organization (for a consumer Google account, choose **Anyone with Google account**, if offered).
-6. Deploy, authorize the requested Google Sheets access, and share the web app URL with sheet users. Each user must open it while signed into the Google account that has sheet access and approve the authorization prompt.
+1. Open the Apps Script project connected to the website submission handler and ensure it contains `Code.gs` and an HTML file named **Dashboard** with the contents of `Dashboard.html`.
+2. Keep the existing website form deployment separate. It must continue to **Execute as: Me** so public customers can submit without authorizing Google. Leave the form's endpoint in the root `index.html` pointed at that deployment.
+3. Create a second deployment with **Deploy → New deployment → Web app** for the dashboard.
+4. Set the dashboard deployment to **Execute as: User accessing the web app**. This makes `SpreadsheetApp.openById` check the signed-in viewer's actual sheet permissions.
+5. Set who can access the dashboard web app to the appropriate signed-in Google account audience (for a consumer Google account, choose **Anyone with Google account**, if offered). The audience setting lets people reach the dashboard; the spreadsheet permission check decides who receives lead data.
+6. Deploy the dashboard, authorize its requested Google Sheets access, and share the spreadsheet with intended viewers. Each viewer must use the same Google account that has sheet access and approve the authorization prompt.
+7. Put the dashboard deployment's `/exec` URL in `dashboard/index.html`. Do not replace the form deployment URL in the root `index.html` with the dashboard URL.
 
-The dashboard shows leads newest first, supports searching all submitted fields, opens a full detail view, and exports the currently filtered rows as CSV. Keep the sheet sharing list as the source of truth for who is allowed to view client information. After changing Apps Script code or `Dashboard.html`, create a new deployment version (or edit the existing deployment) for the changes to appear at the web app URL. If the Apps Script web app URL changes, update the link in `dashboard/index.html` too.
+The Apps Script manifest must include `https://www.googleapis.com/auth/userinfo.email` because the dashboard compares the signed-in user with the account executing the script. The local `appsscript.json` lists that scope alongside the spreadsheet and mail scopes used by the existing backend. In Apps Script, enable **Project Settings → Show "appsscript.json" manifest file in editor**, copy in the manifest, save, authorize the updated scopes, and deploy a new dashboard version.
+
+The dashboard shows leads newest first, supports searching all submitted fields, opens a full detail view, and exports the currently filtered rows as CSV. Keep the sheet sharing list as the source of truth for who is allowed to view client information. After changing Apps Script code or `Dashboard.html`, update the dashboard deployment to a new version. If its `/exec` URL changes, update the link in `dashboard/index.html` too.
 
 Welcome to **WonderBrows by Nay**!
 

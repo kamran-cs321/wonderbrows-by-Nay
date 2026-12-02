@@ -727,8 +727,7 @@ function testPermissions() {
 function doGet() {
   return HtmlService.createHtmlOutputFromFile("Dashboard")
     .setTitle("WonderBrows | Lead Dashboard")
-    .addMetaTag("viewport", "width=device-width, initial-scale=1")
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    .addMetaTag("viewport", "width=device-width, initial-scale=1");
 }
 
 /**
@@ -738,8 +737,15 @@ function doGet() {
 function getLeadDashboardData() {
   var spreadsheetId = "1RVwfWUEYVm1dgXTGhJ2KTDOmOqcRAmkXyJZqgyHGo54";
   var sheetName = "Client Submissions";
-  var activeEmail = Session.getActiveUser().getEmail();
-  var effectiveEmail = Session.getEffectiveUser().getEmail();
+  var activeEmail = "";
+  var effectiveEmail = "";
+
+  try {
+    activeEmail = Session.getActiveUser().getEmail();
+    effectiveEmail = Session.getEffectiveUser().getEmail();
+  } catch (identityError) {
+    throw new Error("Google account identity permission is missing. Add the userinfo.email scope to the Apps Script manifest, authorize the app, and deploy a new version.");
+  }
 
   // Fail closed if the web app is deployed to run with the owner's identity.
   if (!activeEmail || !effectiveEmail || activeEmail.toLowerCase() !== effectiveEmail.toLowerCase()) {
@@ -764,20 +770,26 @@ function getLeadDashboardData() {
     };
   }
 
-  var values = sheet.getDataRange().getDisplayValues();
+  var dataRange = sheet.getDataRange();
+  var values = dataRange.getDisplayValues();
+  var rawValues = dataRange.getValues();
   var headers = values.shift();
-  var leads = values
-    .filter(function(row) {
-      return row.some(function(value) { return value !== ""; });
-    })
-    .reverse()
-    .map(function(row, index) {
-      var lead = { id: index + 1 };
-      headers.forEach(function(header, column) {
-        lead[header || ("Column " + (column + 1))] = row[column] || "";
-      });
-      return lead;
+  rawValues.shift();
+  var rows = values.map(function(row, index) {
+    return { display: row, rawTimestamp: rawValues[index][0] };
+  }).filter(function(item) {
+    return item.display.some(function(value) { return value !== ""; });
+  }).reverse();
+  var leads = rows.map(function(item, index) {
+    var lead = { id: index + 1 };
+    headers.forEach(function(header, column) {
+      lead[header || ("Column " + (column + 1))] = item.display[column] || "";
     });
+    lead._timestampMs = item.rawTimestamp instanceof Date
+      ? item.rawTimestamp.getTime()
+      : 0;
+    return lead;
+  });
 
   return {
     headers: headers,
