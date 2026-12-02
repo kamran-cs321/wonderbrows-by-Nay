@@ -8,57 +8,6 @@
  * 4. Return independent submission/email statuses.
  */
 
-/**
- * Serves the private lead dashboard. Deploy this web app to execute as the
- * accessing user so the spreadsheet's existing sharing permissions apply.
- */
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile("Dashboard")
-    .setTitle("WonderBrows | Lead Dashboard")
-    .addMetaTag("viewport", "width=device-width, initial-scale=1");
-}
-
-/**
- * Returns submissions only to users who can open the source spreadsheet.
- * The web app must be deployed to execute as the accessing user.
- */
-function getLeadDashboardData() {
-  var spreadsheetId = "1RVwfWUEYVm1dgXTGhJ2KTDOmOqcRAmkXyJZqgyHGo54";
-  var sheetName = "Client Submissions";
-  var ss;
-
-  try {
-    ss = SpreadsheetApp.openById(spreadsheetId);
-  } catch (err) {
-    throw new Error("Your Google account does not have access to the leads sheet. Ask the sheet owner to share it with you, then reload this dashboard.");
-  }
-
-  var sheet = ss.getSheetByName(sheetName);
-  if (!sheet || sheet.getLastRow() < 2) {
-    return { headers: [], leads: [], spreadsheetName: ss.getName() };
-  }
-
-  var values = sheet.getDataRange().getDisplayValues();
-  var headers = values.shift();
-  var leads = values
-    .filter(function(row) { return row.some(function(value) { return value !== ""; }); })
-    .reverse()
-    .map(function(row, index) {
-      var lead = { id: index + 1 };
-      headers.forEach(function(header, column) {
-        lead[header || ("Column " + (column + 1))] = row[column] || "";
-      });
-      return lead;
-    });
-
-  return {
-    headers: headers,
-    leads: leads,
-    spreadsheetName: ss.getName(),
-    viewerEmail: Session.getActiveUser().getEmail() || "Google account"
-  };
-}
-
 function doPost(e) {
 
   var SPREADSHEET_ID =
@@ -227,36 +176,33 @@ function doPost(e) {
     );
 
     // Convert the submitted Base64 signature into an inline PNG.
-    // This keeps the signature inside the email without public file sharing.
+    // The image stays in the email and is not shared through a public URL.
     var signatureBlob = null;
 
-    if (
-      data.signature &&
-      typeof data.signature === "string"
-    ) {
+    if (typeof data.signature === "string") {
       var signatureMatch = data.signature.match(
         /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/
       );
 
       if (signatureMatch) {
         try {
-          var signatureBytes = Utilities.base64Decode(
-            signatureMatch[1]
-          );
-
+          var signatureBytes = Utilities.base64Decode(signatureMatch[1]);
           signatureBlob = Utilities.newBlob(
             signatureBytes,
             "image/png",
             "client-signature.png"
           );
         } catch (signatureError) {
-          Logger.log(
-            "SIGNATURE IMAGE PROCESSING FAILED: " +
-            signatureError.message
-          );
+          Logger.log("SIGNATURE IMAGE PROCESSING FAILED: " + signatureError.message);
         }
       }
     }
+
+    var signatureStatus = signatureBlob
+      ? "Form Completed & Signature Received"
+      : (data.signature
+          ? "Signature Submitted but Could Not Be Processed"
+          : "Signature Not Provided - Form Requires Review");
 
     // Escape all user-provided values before inserting them into HTML.
     function emailValue(value) {
@@ -310,27 +256,27 @@ function doPost(e) {
       emailRow("Emergency Phone", data.emergencyPhone),
       emailRow("Medical Conditions", data.medicalHistory),
       emailRow("Medications / Allergies", data.medicationsList),
-      emailRow("Photo & Video Consent", data.photoConsent)
+      emailRow("Photo & Video Consent", data.photoConsent),
+      emailRow("Signature Status", signatureStatus)
+
+
     ].join("");
 
-    var signatureHtml = data.signature
+    var signatureHtml = signatureBlob
       ? `
-        <div style="
-          padding: 18px;
-          background-color: #ffffff;
-          border: 1px solid #e9e4dc;
-          border-radius: 6px;
-          text-align: center;
-        ">
-         <pre>${escapeHtml(data.signature)}</pre>
-          
+        <div style="padding:18px;background:#fff;border:1px solid #e9e4dc;border-radius:6px;text-align:center;">
+          <p style="margin:0 0 12px;color:#39734b;font-size:13px;font-weight:600;">
+            ${escapeHtml(signatureStatus)}
+          </p>
+          <img src="cid:clientSignature" alt="Client signature" style="max-width:280px;max-height:120px;height:auto;display:inline-block;">
         </div>
       `
       : `
-        <p style="color: #991b1b; font-size: 13px;">
-          Signature image could not be processed. Please review the
-          original submission in Google Sheets.
-        </p>
+        <div style="padding:18px;background:#fff8f6;border:1px solid #ead6d2;border-radius:6px;">
+          <p style="margin:0;color:#991b1b;font-size:13px;font-weight:600;">
+            ${escapeHtml(signatureStatus)}. Please review the original submission in Google Sheets.
+          </p>
+        </div>
       `;
 
     var htmlBody = `
@@ -482,7 +428,7 @@ function doPost(e) {
                       Client Authorization & Signature
                     </h3>
 
-                    ${data.signature}
+                    ${signatureHtml}
 
                     <!-- Review Reminder -->
                     <div style="
@@ -569,9 +515,8 @@ function doPost(e) {
       "Emergency Phone: " + (data.emergencyPhone || "Not provided") + "\n" +
       "Medical Conditions: " + (data.medicalHistory || "Not provided") + "\n" +
       "Medications / Allergies: " + (data.medicationsList || "Not provided") + "\n" +
-      "Photo Consent: " + (data.photoConsent || "Not provided") + "\n\n" +
-      "Signature: " +
-      (signatureBlob ? "Attached inline in the HTML email." : "Could not be processed.") +
+      "Photo Consent: " + (data.photoConsent || "Not provided") + "\n" +
+      "Signature: " + signatureStatus +
       "\n\nPlease review the complete submission in the Client Submissions Google Sheet.";
 
     // Add the signature as an inline image only when valid.
@@ -598,7 +543,8 @@ function doPost(e) {
         RECIPIENT_EMAIL,
         subject,
         plainBody,
-        htmlBody
+        htmlBody,
+        inlineImages
       );
 
       emailStatus = "accepted";
@@ -689,7 +635,8 @@ function sendSubmissionEmail(
   recipient,
   subject,
   body,
-  htmlBody
+  htmlBody,
+  inlineImages
 ) {
 
   var remainingQuota =
@@ -707,6 +654,7 @@ function sendSubmissionEmail(
     subject: subject,
     body: body,
     htmlBody: htmlBody,
+    inlineImages: inlineImages || {},
     name: "Wonderbrows by Nay"
 
   });
@@ -724,7 +672,7 @@ function sendSubmissionEmail(
 
 function testEmailDelivery() {
 
-  var recipient = "Wonderbrowsbynay@yahoo.com";
+  var recipient = "kamran.jivehire@gmail.com";
 
   Logger.log("========== EMAIL TEST ==========");
 
@@ -769,4 +717,72 @@ function testPermissions() {
   Logger.log("Spreadsheet access successful.");
   Logger.log("Spreadsheet: " + ss.getName());
 
+}
+
+
+/**
+ * Dashboard web-app entry point. Keep dashboard handlers together at the end
+ * of this file, separate from the public form-submission handler above.
+ */
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile("Dashboard")
+    .setTitle("WonderBrows | Lead Dashboard")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1")
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Returns all lead rows only when the web app runs as the signed-in viewer
+ * and that Google account has permission to open the source spreadsheet.
+ */
+function getLeadDashboardData() {
+  var spreadsheetId = "1RVwfWUEYVm1dgXTGhJ2KTDOmOqcRAmkXyJZqgyHGo54";
+  var sheetName = "Client Submissions";
+  var activeEmail = Session.getActiveUser().getEmail();
+  var effectiveEmail = Session.getEffectiveUser().getEmail();
+
+  // Fail closed if the web app is deployed to run with the owner's identity.
+  if (!activeEmail || !effectiveEmail || activeEmail.toLowerCase() !== effectiveEmail.toLowerCase()) {
+    throw new Error("Dashboard access is not configured for your signed-in account. Contact the dashboard owner.");
+  }
+
+  var ss;
+  try {
+    // This also enforces the viewer's actual Google Sheet permissions.
+    ss = SpreadsheetApp.openById(spreadsheetId);
+  } catch (err) {
+    throw new Error("Your Google account does not have access to the leads sheet. Ask the sheet owner to share it with you, then reload this dashboard.");
+  }
+
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return {
+      headers: [],
+      leads: [],
+      spreadsheetName: ss.getName(),
+      viewerEmail: activeEmail
+    };
+  }
+
+  var values = sheet.getDataRange().getDisplayValues();
+  var headers = values.shift();
+  var leads = values
+    .filter(function(row) {
+      return row.some(function(value) { return value !== ""; });
+    })
+    .reverse()
+    .map(function(row, index) {
+      var lead = { id: index + 1 };
+      headers.forEach(function(header, column) {
+        lead[header || ("Column " + (column + 1))] = row[column] || "";
+      });
+      return lead;
+    });
+
+  return {
+    headers: headers,
+    leads: leads,
+    spreadsheetName: ss.getName(),
+    viewerEmail: activeEmail
+  };
 }
