@@ -8,6 +8,57 @@
  * 4. Return independent submission/email statuses.
  */
 
+/**
+ * Serves the private lead dashboard. Deploy this web app to execute as the
+ * accessing user so the spreadsheet's existing sharing permissions apply.
+ */
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile("Dashboard")
+    .setTitle("WonderBrows | Lead Dashboard")
+    .addMetaTag("viewport", "width=device-width, initial-scale=1");
+}
+
+/**
+ * Returns submissions only to users who can open the source spreadsheet.
+ * The web app must be deployed to execute as the accessing user.
+ */
+function getLeadDashboardData() {
+  var spreadsheetId = "1RVwfWUEYVm1dgXTGhJ2KTDOmOqcRAmkXyJZqgyHGo54";
+  var sheetName = "Client Submissions";
+  var ss;
+
+  try {
+    ss = SpreadsheetApp.openById(spreadsheetId);
+  } catch (err) {
+    throw new Error("Your Google account does not have access to the leads sheet. Ask the sheet owner to share it with you, then reload this dashboard.");
+  }
+
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) {
+    return { headers: [], leads: [], spreadsheetName: ss.getName() };
+  }
+
+  var values = sheet.getDataRange().getDisplayValues();
+  var headers = values.shift();
+  var leads = values
+    .filter(function(row) { return row.some(function(value) { return value !== ""; }); })
+    .reverse()
+    .map(function(row, index) {
+      var lead = { id: index + 1 };
+      headers.forEach(function(header, column) {
+        lead[header || ("Column " + (column + 1))] = row[column] || "";
+      });
+      return lead;
+    });
+
+  return {
+    headers: headers,
+    leads: leads,
+    spreadsheetName: ss.getName(),
+    viewerEmail: Session.getActiveUser().getEmail() || "Google account"
+  };
+}
+
 function doPost(e) {
 
   var SPREADSHEET_ID =

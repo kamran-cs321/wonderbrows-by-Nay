@@ -1,6 +1,21 @@
 
 # WonderBrows by Nay
 
+## Private lead dashboard
+
+The project includes a Google Apps Script dashboard for the `Client Submissions` tab. It uses Google sign-in and reads the sheet as the person viewing the dashboard. Anyone who should see leads must have at least Viewer access to the Google Sheet and must authorize the Apps Script web app with that same Google account.
+
+### Publish the dashboard
+
+1. Open the Apps Script project connected to the website submission handler.
+2. Add the contents of `Code.gs` and create an HTML file named **Dashboard**, then paste in `Dashboard.html`.
+3. Select **Deploy → New deployment → Web app**.
+4. Set **Execute as** to **User accessing the web app**. This is required so the dashboard cannot use the owner's sheet access on behalf of other people.
+5. Set who can access the web app to the appropriate signed-in Google account audience for your organization (for a consumer Google account, choose **Anyone with Google account**, if offered).
+6. Deploy, authorize the requested Google Sheets access, and share the web app URL with sheet users. Each user must open it while signed into the Google account that has sheet access and approve the authorization prompt.
+
+The dashboard shows leads newest first, supports searching all submitted fields, opens a full detail view, and exports the currently filtered rows as CSV. Keep the sheet sharing list as the source of truth for who is allowed to view client information. After changing Apps Script code or the dashboard HTML, create a new deployment version (or edit the existing deployment) for the changes to appear at the web app URL.
+
 Welcome to **WonderBrows by Nay**!
 
 Thank you for choosing WonderBrows by Nay for your brow enhancement services. We are committed to providing a professional beauty experience. Please carefully review our service policies, potential risks, and aftercare instructions before receiving any treatment.
